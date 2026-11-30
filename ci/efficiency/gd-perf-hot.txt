@@ -1,0 +1,18 @@
+# Runtime scripts checked by gs-ci scripts/check-gd-perf.py (tools/gd_perf_lint.py).
+# One fnmatch glob per line over tracked paths. Baseline: ci/efficiency/gd-perf.tsv (shrink only).
+addons/gs_chat/core/gs_chat_channel.gd
+addons/gs_chat/core/gs_chat_filter.gd
+addons/gs_chat/core/gs_chat_message.gd
+addons/gs_chat/core/gs_chat_relay_config.gd
+addons/gs_chat/core/gs_chat_rules.gd
+addons/gs_chat/gs_chat_plugin.gd
+addons/gs_chat/net/gs_chat_relay.gd
+addons/gs_chat/runtime/gs_chat_client.gd
+addons/gs_chat/runtime/gs_chat_history.gd
+addons/gs_chat/runtime/gs_chat_router.gd
+addons/gs_chat/runtime/gs_chat_router_audience.gd
+addons/gs_chat/runtime/gs_chat_self_mute.gd
+addons/gs_chat/ui/gs_chat_format.gd
+
+# Run once or per event (specs, validation, parsing, serialization), not per frame:
+cold+: ^(from_.*|to_.*|describe.*|specs|cvar_specs|set_cvar|follow_cvars|validate.*|parse_.*|_parse_.*|serialize.*|deserialize.*|save.*|_save.*|open.*|close.*|start.*|stop.*|connect.*|disconnect.*)$
