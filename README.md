@@ -13,12 +13,28 @@ The server decides who hears a line, what it may contain, and what name is drawn
 | Faked names and prefixes. | The server builds the name and prefix. A client cannot send a pre-formatted line. |
 | Wrong audience (team chat reaching the other team). | The router picks the audience from the channel rule. |
 
-## Install
+## Install / Getting started
 
 1. Copy `addons/gs_chat/` and `addons/gs_core/` into your project.
 2. Enable gs-chat in *Project > Project Settings > Plugins*.
 
+```bash
+git clone https://github.com/gamespice-platform/chat
+cp -r chat/addons/gs_chat your-project/addons/   # then enable the plugin
+```
+
 [GameSpice Moderation](https://github.com/gamespice-platform/moderation) is optional. When it is present, its gags apply with no wiring: the router asks whatever is registered as `gs_mute_source`, and neither addon names the other.
+
+## What it does
+
+| Topic | What it does |
+| --- | --- |
+| Quick start | On the server: |
+| Channels | A channel is a `Resource` with an audience rule. |
+| Rules and limits | These are defaults. Each is a property you can change on `GSChatRules` or `GSChatChannel`. |
+| Commands | A line starting with `!` or `/` is never broadcast. |
+| Drawing it | GameSpice Chat ships no art. [GameSpice UI](https://github.com/gamespice-platform/ui)'s `GSChatWindow` is a ready window (a log, a line to type in, and a key that opens it). |
+| Is the line reaching the site? | `GSChatRelay.is_carrying()` tells you whether a line typed in game reaches the site right now. |
 
 ## Quick start
 
@@ -162,6 +178,12 @@ Every game in the collection vendors it:
 - [Look At Me](https://zeesgames.com/look-at-me)
 
 The whole collection is at [zeesgames.com](https://zeesgames.com).
+
+## Documentation
+
+- [`docs/design.md`](docs/design.md): Design.
+- [`docs/history.md`](docs/history.md): History.
+- [`docs/relay.md`](docs/relay.md): The website relay.
 
 ## Status
 
