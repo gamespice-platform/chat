@@ -328,3 +328,29 @@ func _test_emoji_policy() -> void:
 	client.apply_policy({"emoji": true, "links": true})
 	_check(client.emoji_allowed and client.links_allowed, "and learns when they come back on")
 	client.queue_free()
+
+	# The handshake rides the backlog: no call from the game.
+	var rr := GSChatRouter.new()
+	rr.register_as = &""
+	rr.rules = GSChatRules.new()
+	rr.rules.allow_emoji = false
+	add_child(rr)
+	rr.start()
+	var joined_with := rr.backlog_for(5)
+	_check(joined_with.size() > 0 and GSChatClient.is_policy(joined_with[0]), "a joining client's backlog opens with the policy")
+	var fresh := GSChatClient.new()
+	fresh.register_as = &""
+	add_child(fresh)
+	fresh.receive_backlog(joined_with)
+	_check(not fresh.emoji_allowed, "the client applies the policy from the backlog by itself")
+	var again := GSChatClient.new()
+	again.register_as = &""
+	add_child(again)
+	_check(again.receive(rr.rules.policy_wire()).ok and not again.emoji_allowed, "a policy sent as a live entry is applied too")
+	rr.policy_in_backlog = false
+	var old_style := rr.backlog_for(5)
+	_check(old_style.is_empty() or not GSChatClient.is_policy(old_style[0]), "policy_in_backlog off sends nothing new (older clients)")
+	_check(not GSChatMessage.from_dictionary(rr.rules.policy_wire()).ok, "an older client skips the entry as an unreadable line, nothing worse")
+	rr.queue_free()
+	fresh.queue_free()
+	again.queue_free()

@@ -123,7 +123,7 @@ These are defaults. Each is a property you can change on `GSChatRules` or `GSCha
 | `history_limit` (channel) | 200 | Lines kept per channel. 0 keeps none. |
 | `backlog` (channel) | 0 | Past lines handed to a joining player. Channels other than `EVERYONE` default to none, because a backlog of team chat is a leak. |
 
-The server hands the draw-side part to clients with `rules.policy_wire()`; the client feeds it to `GSChatClient.apply_policy(wire)` and reads `emoji_allowed` / `links_allowed` (signal `policy_changed`). A client that never hears keeps emoji on and links off, and unknown keys are ignored, so older and newer peers still talk. A composed emoji keeps its zero-width joiner while emoji are allowed.
+The router hands the draw-side part to every joining client itself: `backlog_for(peer)` opens with `rules.policy_wire()` (export `policy_in_backlog`, default on), and `GSChatClient.receive_backlog` (or `receive`) applies it. A game sends the backlog as it already does and changes nothing. A client reads `emoji_allowed` / `links_allowed` (signal `policy_changed`). A client that never hears keeps emoji on and links off, and unknown keys are ignored. An older client skips the entry with one warning; set `policy_in_backlog` off for such a fleet. A composed emoji keeps its zero-width joiner while emoji are allowed.
 
 The inspector sliders limit some of these (for example `max_length` to 4096 and `backlog` to 256). Set the property from code to go beyond them.
 

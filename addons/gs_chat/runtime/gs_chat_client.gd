@@ -181,12 +181,21 @@ func apply_policy(wire: Dictionary) -> void: # perf-lint: allow untyped_array wi
 	policy_changed.emit()
 
 
+## Whether [param wire] is the server's policy entry ([method GSChatRules.policy_wire]) rather than a line.
+static func is_policy(wire: Dictionary) -> bool: # perf-lint: allow untyped_array wire form
+	return wire.has("p") and not wire.has("m")
+
+
 # --- Receiving -------------------------------------------------------------
 
 ## Files one wire dictionary from the server.
 func receive(wire: Dictionary) -> GSResult:
 	if not _started:
 		start()
+
+	if is_policy(wire):
+		apply_policy(wire)
+		return GSResult.success(self)
 
 	var parsed := GSChatMessage.from_dictionary(wire)
 	if not parsed.ok:
@@ -257,6 +266,9 @@ func receive_backlog(lines: Array) -> int:
 	for entry in lines:
 		if typeof(entry) != TYPE_DICTIONARY:
 			unreadable += 1
+			continue
+		if is_policy(entry as Dictionary):
+			apply_policy(entry as Dictionary)
 			continue
 		var parsed := GSChatMessage.from_dictionary(entry as Dictionary)
 		if not parsed.ok:

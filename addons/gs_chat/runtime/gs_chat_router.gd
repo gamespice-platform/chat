@@ -80,6 +80,11 @@ signal command_entered(peer: int, command: String, args: PackedStringArray, raw:
 ## six lines.
 @export var handle_me_command: bool = true
 
+## Hand a joining client the policy it draws by ([method GSChatRules.policy_wire]) as the first backlog entry, so
+## [method GSChatClient.receive_backlog] applies it with no call from the game. An older client skips the entry
+## with one warning; turn this off for a fleet that still has them.
+@export var policy_in_backlog: bool = true
+
 @export_group("Integration")
 
 ## Registry name to publish under. Empty publishes nothing, which is what a second
@@ -432,6 +437,8 @@ func leave_notice(peer: int, channel_id: StringName = &"") -> GSResult:
 ## lines.
 func backlog_for(peer: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if policy_in_backlog and rules != null:
+		out.append(rules.policy_wire())
 
 	for id in _order:
 		var chan: GSChatChannel = _channels[id]
@@ -444,6 +451,7 @@ func backlog_for(peer: int) -> Array[Dictionary]:
 			out.append(message.to_dictionary())
 
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		# The policy entry has no "n": it sorts first.
 		return int(a.get("n", 0)) < int(b.get("n", 0)))
 
 	return out
