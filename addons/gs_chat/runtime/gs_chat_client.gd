@@ -43,6 +43,16 @@ signal gap_detected(expected: int, received: int)
 ## The unread count for a channel changed.
 signal unread_changed(channel_id: StringName, unread: int)
 
+## The server's policy arrived, or changed: see [method apply_policy].
+signal policy_changed()
+
+## Whether emoji may be sent. True until a server says otherwise, so an older server that never
+## sends a policy keeps the behaviour it always had.
+var emoji_allowed: bool = true
+
+## Whether a link may be drawn as one. False until a server says otherwise.
+var links_allowed: bool = false
+
 @export_group("Configuration")
 
 ## The same rules the server holds, for the local pre-check.
@@ -152,6 +162,23 @@ func compose(channel_id: StringName, text: String) -> GSResult:
 
 	send_fn.call(raw, channel_id)
 	return GSResult.success(raw)
+
+
+# --- Policy ----------------------------------------------------------------
+
+## Takes the server's [method GSChatRules.policy_wire]. Unknown keys are ignored and missing ones keep
+## their value, so a newer server and an older client (or the other way round) still talk.
+func apply_policy(wire: Dictionary) -> void: # perf-lint: allow untyped_array wire form
+	var emoji := bool(wire.get("emoji", emoji_allowed))
+	var links := bool(wire.get("links", links_allowed))
+	if emoji == emoji_allowed and links == links_allowed:
+		return
+	emoji_allowed = emoji
+	links_allowed = links
+	if rules != null:
+		rules.allow_emoji = emoji
+		rules.allow_links = links
+	policy_changed.emit()
 
 
 # --- Receiving -------------------------------------------------------------

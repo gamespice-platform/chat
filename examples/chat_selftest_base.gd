@@ -289,3 +289,42 @@ func _check(condition: bool, what: String) -> void:
 
 func _line(text: String) -> void:
 	print(text)
+
+
+func _test_emoji_policy() -> void:
+	_section("emoji and link policy")
+
+	var smile := String.chr(0x1F600)
+	var family := String.chr(0x1F468) + String.chr(0x200D) + String.chr(0x1F469)
+
+	var rules := GSChatRules.new()
+	_check(rules.allow_emoji and not rules.refuse_emoji and not rules.allow_links, "defaults: emoji on, links off")
+	var kept := GSChatFilter.sanitise("gg " + smile, rules)
+	_check(kept.ok and String(kept.value).contains(smile), "emoji pass when allowed")
+	var joined := GSChatFilter.sanitise("x " + family, rules)
+	_check(joined.ok and String(joined.value).contains(String.chr(0x200D)), "a joiner between emoji survives when allowed")
+	var lone := GSChatFilter.sanitise("a" + String.chr(0x200D) + "b", rules)
+	_check(lone.ok and not String(lone.value).contains(String.chr(0x200D)), "a stray joiner is still removed")
+
+	rules.allow_emoji = false
+	var stripped := GSChatFilter.sanitise("gg " + smile + " ok", rules)
+	_check(stripped.ok and not GSChatFilter.has_emoji(String(stripped.value)), "emoji are stripped when off")
+	_check(String(stripped.value).begins_with("gg"), "and the rest of the line stays")
+	rules.refuse_emoji = true
+	_check(not GSChatFilter.sanitise("gg " + smile, rules).ok, "emoji are refused when refuse_emoji is on")
+	_check(GSChatFilter.sanitise("plain 123 # *", rules).ok, "digits, hash and star are not emoji")
+
+	var wire := rules.policy_wire()
+	_check(wire["emoji"] == false and wire["links"] == false, "the policy wire carries the rule")
+
+	var client := GSChatClient.new()
+	client.register_as = &""
+	add_child(client)
+	_check(client.emoji_allowed and not client.links_allowed, "a client that never hears keeps the defaults")
+	client.apply_policy(wire)
+	_check(not client.emoji_allowed, "the client learns emoji are off")
+	client.apply_policy({"future_key": 1})
+	_check(not client.emoji_allowed, "an unknown or empty policy changes nothing (older/newer peers)")
+	client.apply_policy({"emoji": true, "links": true})
+	_check(client.emoji_allowed and client.links_allowed, "and learns when they come back on")
+	client.queue_free()

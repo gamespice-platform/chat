@@ -57,6 +57,28 @@ extends GSConfig
 ## Collapse runs of whitespace into a single space.
 @export var collapse_whitespace: bool = true
 
+@export_group("Emoji and links")
+
+## Whether emoji may be sent. A client learns this from the server ([method policy_wire]) and hides its
+## picker and `:shortcode:` expansion when it is off.
+##
+## On by default: chat is read by people, and a smile is not a risk. Off for a community that wants plain
+## text only (a tournament, a kids' server, a font-less embedded client). What is done to an emoji that
+## arrives anyway is [member refuse_emoji]: dropped from the line, or the whole line refused.
+@export var allow_emoji: bool = true
+
+## With [member allow_emoji] off: refuse a line that holds emoji instead of removing them.
+##
+## Off, so "gg :smile:" arrives as "gg " rather than the sender wondering why nothing came through.
+@export var refuse_emoji: bool = false
+
+## Whether a player's text may be drawn as a clickable link.
+##
+## [b]Off.[/b] A link in chat is a way for one player to put a destination in front of everyone, and it
+## is the operator's call. The text is never changed by this; it only tells a client it may make a
+## `http(s)://` run clickable.
+@export var allow_links: bool = false
+
 @export_group("Rate")
 
 ## Messages per minute, sustained.
@@ -152,6 +174,13 @@ func validate() -> GSResult:
 			)
 
 	return GSResult.success(self)
+
+
+## What a client needs to know of the policy that is its business to draw: sent once to a connecting client
+## (see [method GSChatClient.apply_policy]). Older clients ignore it, an older server never sends it, and
+## a client that never hears keeps its defaults (emoji on, links off).
+func policy_wire() -> Dictionary: # perf-lint: allow untyped_array wire form, built once per connect
+	return {"p": 1, "emoji": allow_emoji, "links": allow_links, "max": max_length} # perf-lint: allow alloc once per connect
 
 
 ## Messages per second, which is what [GSRateLimiter] takes.

@@ -13,8 +13,8 @@ extends "res://examples/chat_selftest_base.gd"
 ## godot --headless --path . res://examples/chat_selftest.tscn
 ## [/codeblock]
 
-const SECTIONS := 18
-const CHECKS := 192
+const SECTIONS := 19
+const CHECKS := 205
 
 func _ready() -> void:
 	GSLog.set_level(GSLog.Level.ERROR)
@@ -41,6 +41,7 @@ func _run() -> void:
 	_test_client()
 	_test_self_mute()
 	_test_format()
+	_test_emoji_policy()
 	var relay := Relay.new()
 	relay.host = self
 	add_child(relay)

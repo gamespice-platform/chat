@@ -117,8 +117,13 @@ These are defaults. Each is a property you can change on `GSChatRules` or `GSCha
 | `max_length` | 256 | Longest line. `refuse_over_length` (default on) refuses a longer line; off cuts it. |
 | `rate_per_minute` | 20 | Lines per minute per player. A channel's `rate_cost` (default 1) makes a line cost more or less. |
 | `duplicate_window_sec` | 8 | Refuses the same line repeated inside this window. 0 turns it off. |
+| `allow_emoji` | on | Emoji may be sent. Off: a line's emoji are removed, or with `refuse_emoji` the whole line is refused. Env `GS_CHAT_ALLOW_EMOJI=0`, cli `--chat_allow_emoji=false`. |
+| `refuse_emoji` | off | With `allow_emoji` off, refuse the line instead of stripping. |
+| `allow_links` | off | A client may draw a link as clickable. The text is never changed. |
 | `history_limit` (channel) | 200 | Lines kept per channel. 0 keeps none. |
 | `backlog` (channel) | 0 | Past lines handed to a joining player. Channels other than `EVERYONE` default to none, because a backlog of team chat is a leak. |
+
+The server hands the draw-side part to clients with `rules.policy_wire()`; the client feeds it to `GSChatClient.apply_policy(wire)` and reads `emoji_allowed` / `links_allowed` (signal `policy_changed`). A client that never hears keeps emoji on and links off, and unknown keys are ignored, so older and newer peers still talk. A composed emoji keeps its zero-width joiner while emoji are allowed.
 
 The inspector sliders limit some of these (for example `max_length` to 4096 and `backlog` to 256). Set the property from code to go beyond them.
 

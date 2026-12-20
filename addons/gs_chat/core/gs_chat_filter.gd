@@ -61,8 +61,13 @@ static func sanitise(text: String, rules: GSChatRules) -> GSResult:
 
 	out = strip_controls(out, rules.allow_newlines)
 
+	if not rules.allow_emoji and has_emoji(out):
+		if rules.refuse_emoji:
+			return GSResult.fail(GSError.CODE_INVALID, "Emoji are not allowed on this server.")
+		out = strip_emoji(out)
+
 	if rules.strip_invisible:
-		out = strip_invisible_chars(out)
+		out = strip_invisible_chars(out, rules.allow_emoji)
 
 	if rules.collapse_whitespace:
 		out = collapse(out, rules.allow_newlines)
@@ -118,11 +123,48 @@ static func strip_controls(text: String, allow_newlines: bool) -> String:
 	return out
 
 
-static func strip_invisible_chars(text: String) -> String:
+## [param keep_joiners] keeps a zero-width joiner that sits between two emoji, so a composed emoji (a
+## family, a flag with a modifier) survives; any other joiner is still removed.
+static func strip_invisible_chars(text: String, keep_joiners: bool = false) -> String:
+	var out := ""
+	var count := text.length()
+	for i in count:
+		var c := text.unicode_at(i)
+		if INVISIBLE.has(c):
+			if not (keep_joiners and c == 0x200D and i > 0 and i + 1 < count \
+					and is_emoji(text.unicode_at(i - 1)) and is_emoji(text.unicode_at(i + 1))):
+				continue
+		out += String.chr(c)
+	return out
+
+
+## Whether a code point is an emoji, or part of one (a variation selector, a keycap, a skin tone, a tag,
+## a regional indicator). Plain digits and letters are not.
+static func is_emoji(c: int) -> bool:
+	if c < 0xA9:
+		return false
+	return (c >= 0x1F300 and c <= 0x1FAFF) or (c >= 0x1F000 and c <= 0x1F2FF) \
+		or (c >= 0x2600 and c <= 0x27BF) or (c >= 0x2300 and c <= 0x23FF) \
+		or (c >= 0x2B05 and c <= 0x2B55) or (c >= 0xE0020 and c <= 0xE007F) \
+		or c == 0xFE0F or c == 0x20E3 or c == 0xA9 or c == 0xAE or c == 0x203C or c == 0x2049 \
+		or c == 0x2122 or c == 0x2139 or (c >= 0x2194 and c <= 0x21AA) or c == 0x24C2 \
+		or (c >= 0x25AA and c <= 0x25FE) or c == 0x2934 or c == 0x2935 or c == 0x3030 or c == 0x303D \
+		or c == 0x3297 or c == 0x3299
+
+
+static func has_emoji(text: String) -> bool:
+	for i in text.length():
+		if is_emoji(text.unicode_at(i)):
+			return true
+	return false
+
+
+## [param text] without its emoji, and without a joiner left dangling by them.
+static func strip_emoji(text: String) -> String:
 	var out := ""
 	for i in text.length():
 		var c := text.unicode_at(i)
-		if INVISIBLE.has(c):
+		if is_emoji(c) or (c == 0x200D and i > 0 and is_emoji(text.unicode_at(i - 1))):
 			continue
 		out += String.chr(c)
 	return out
