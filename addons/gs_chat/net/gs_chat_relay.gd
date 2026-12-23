@@ -49,6 +49,9 @@ const PATH_OUTBOUND := "chat/outbound"
 ## Where the command list is published, so a site composer can offer it.
 const PATH_COMMANDS := "chat/commands"
 
+## Statuses that refuse one line for what it says, not the server for who it is.
+const LINE_REFUSED: Array[int] = [400, 413, 422]
+
 const DEFAULT_CURSOR_PATH := "user://gs_chat_relay_cursor.json"
 
 ## A line arrived from the website and was announced in game.
@@ -91,6 +94,7 @@ var uid_for_author: Callable = Callable()
 var command_fn: Callable = Callable()
 
 ## Asks whether a uid holds a flag. `(uid: String, flag: String) -> bool`.
+## Unset, every relayed command is refused.
 ##
 ## Pointed at `GSAdminManager.uid_has_permission` in every game here, which is the method
 ## that already exists for exactly this question — deciding what somebody may do when they
@@ -119,6 +123,9 @@ var _cursor: String = ""
 var _timer: Timer = null
 var _sending: bool = false
 var _polling: bool = false
+
+## True once a poll has been answered. See _poll.
+var _primed: bool = false
 
 ## True while this relay is announcing a line it received. See _on_message_accepted.
 var _announcing: bool = false
@@ -301,8 +308,12 @@ func _on_message_accepted(
 		return
 
 	_enqueue({
-		"player": {"name": message.sender_name, "gameId": message.sender_key},
-		"body": message.text,
+		# Unescaped: `[lb]` is this game's markup, and the site escapes for its own page.
+		"player": {
+			"name": GSChatFormat.unescape(message.sender_name),
+			"gameId": message.sender_key,
+		},
+		"body": GSChatFormat.unescape(message.text),
 		"ts": message.sent_at,
 	})
 
@@ -313,13 +324,16 @@ func _enqueue(row: Dictionary) -> void:
 
 	_queue.append(row)
 
-	# Bounded, oldest-first. See max_queued: a server that cannot reach the backbone
-	# must not grow an array until it dies for the sake of chat.
+	_trim_queue()
+	_flush()
+
+
+## Bounded, oldest-first. See max_queued: a server that cannot reach the backbone
+## must not grow an array until it dies for the sake of chat.
+func _trim_queue() -> void:
 	while _queue.size() > config.max_queued:
 		_queue.pop_front()
 		_dropped += 1
-
-	_flush()
 
 
 func _flush() -> void:
@@ -331,11 +345,15 @@ func _flush() -> void:
 func _send_batch() -> void:
 	_sending = true
 
-	var batch: Array[Dictionary] = []
-	while not _queue.is_empty() and batch.size() < config.send_batch:
-		batch.append(_queue.pop_front())
+	# One line leaves the queue at a time, so a failure can only ever hold one.
+	var accepted := 0
 
-	for row in batch:
+	for _i in config.send_batch:
+		if _queue.is_empty():
+			break
+
+		var row := _queue[0]
+		_queue.remove_at(0)
 		var res: Variant = await client.call("post_integration", PATH_POST, row)
 		var result := res as GSResult
 
@@ -343,17 +361,25 @@ func _send_batch() -> void:
 			_failures += 1
 			_last_error = result.error.message if result != null else "no result"
 
+			# The site refused THIS line, and will again: skip it, or it blocks the rest.
+			if result != null and LINE_REFUSED.has(result.error.http_status):
+				_dropped += 1
+				GSLog.warn(CHANNEL, "the site refused a chat line", {"why": _last_error})
+				continue
+
 			# Put it back at the FRONT, in order. A failed line is not a dropped one
 			# unless the queue is full, and the queue's own bound is what decides that
 			# — two policies for one question is how a bounded queue becomes unbounded.
 			_queue.push_front(row)
-			delivered.emit(0, false)
+			_trim_queue()
+			delivered.emit(accepted, false)
 			_sending = false
 			return
 
 		_sent += 1
+		accepted += 1
 
-	delivered.emit(batch.size(), true)
+	delivered.emit(accepted, true)
 	_sending = false
 
 	if not _queue.is_empty():
@@ -393,10 +419,15 @@ func _poll() -> void:
 	var doc: Dictionary = body
 	var rows: Variant = doc.get("messages", [])
 
+	# With no cursor the site answers with its latest page: lines from before this server
+	# was listening. They are worth showing and must not be run as commands.
+	var is_history := _cursor == "" and not _primed
+	_primed = true
+
 	if typeof(rows) == TYPE_ARRAY:
 		for row in (rows as Array):
 			if typeof(row) == TYPE_DICTIONARY:
-				_deliver(row as Dictionary)
+				_deliver(row as Dictionary, is_history)
 
 	# The endpoint's own `newest`, not the last row we happened to process. A row this
 	# server chose to skip — a muted one — is still a row it has SEEN, and leaving the
@@ -409,7 +440,7 @@ func _poll() -> void:
 	_polling = false
 
 
-func _deliver(row: Dictionary) -> void:
+func _deliver(row: Dictionary, is_history: bool = false) -> void:
 	var text := str(row.get("body", "")).strip_edges()
 
 	if text == "":
@@ -431,7 +462,8 @@ func _deliver(row: Dictionary) -> void:
 		prefix = router.rules.command_prefix_of(text)
 
 	if prefix != "":
-		_handle_command(uid, author, text, prefix)
+		if not is_history:
+			_handle_command(uid, author, text, prefix)
 		return
 
 	var label := "[%s] %s" % [config.web_tag, author if author != "" else "web"]
@@ -479,10 +511,13 @@ func _handle_command(
 	# The SERVER's answer, always. This relay knows nothing about who may do what and
 	# must not learn: the host's admin manager already answers this for connected
 	# players, and a second answer here is a second thing to keep in step.
-	var allowed := true
+	# Nobody to ask is a refusal: a host that forgot the seam must not have opened it.
+	var allowed := false
 
 	if permission_fn.is_valid():
 		allowed = bool(permission_fn.call(uid, command_flag))
+	else:
+		GSLog.warn(CHANNEL, "relayed commands are on but permission_fn is not set")
 
 	if not allowed:
 		# The uid is in the line, and that is the point rather than an aside. An operator

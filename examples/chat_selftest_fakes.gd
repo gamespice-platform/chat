@@ -20,10 +20,14 @@ class FakeBackbone extends RefCounted:
 	var newest: String = ""
 	var queries: Array[Dictionary] = []
 	var fail_post: bool = false
+	## A line with this body is refused as a bad request, as the site refuses one too long.
+	var refuse_body: String = ""
 
 	func post_integration(path: String, body: Dictionary) -> GSResult:
 		if fail_post:
 			return GSResult.fail(GSError.CODE_NETWORK, "nope")
+		if refuse_body != "" and str(body.get("body", "")) == refuse_body:
+			return GSResult.failure(GSError.from_http(400))
 		posted.append({"path": path, "body": body})
 		return GSResult.success({"ok": true, "id": str(posted.size())})
 

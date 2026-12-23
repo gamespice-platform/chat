@@ -378,11 +378,16 @@ func announce_from(
 	var name_cleaned := sender_name.strip_edges()
 
 	if rules.escape_markup:
-		cleaned = GSChatFilter.escape_bbcode(
-			GSChatFilter.strip_invisible_chars(
-				GSChatFilter.strip_controls(cleaned, rules.allow_newlines)
-			)
+		cleaned = GSChatFilter.strip_invisible_chars(
+			GSChatFilter.strip_controls(cleaned, rules.allow_newlines)
 		)
+
+	# Cut before it is escaped: a cut through `[lb]` leaves a live `[`.
+	if cleaned.length() > rules.max_length:
+		cleaned = cleaned.substr(0, rules.max_length)
+
+	if rules.escape_markup:
+		cleaned = GSChatFilter.escape_bbcode(cleaned)
 		name_cleaned = GSChatFilter.escape_bbcode(
 			GSChatFilter.strip_invisible_chars(
 				GSChatFilter.strip_controls(name_cleaned, false)
@@ -391,9 +396,6 @@ func announce_from(
 
 	if cleaned == "":
 		return GSResult.fail(GSError.CODE_INVALID, "The announcement is empty.")
-
-	if cleaned.length() > rules.max_length:
-		cleaned = cleaned.substr(0, rules.max_length)
 
 	var message := GSChatMessage.make(
 		kind, target, sender_key, name_cleaned, cleaned

@@ -8,7 +8,13 @@ GameSpice Chat depends on GameSpice Core and nothing else; a script that so much
 
 ## Nothing here decides a permission
 
-A relayed command is resolved to a uid and handed to the host's `permission_fn`: GameSpice Server's admin manager, the same file, the same flags, as that person typing it in game. A relay with its own permission model would be a second answer to "may this person do this" and the two would drift.
+A relayed command is resolved to a uid and handed to the host's `permission_fn`: GameSpice Server's admin manager, the same file, the same flags, as that person typing it in game. A relay with its own permission model would be a second answer to "may this person do this" and the two would drift. **With no `permission_fn` set, a command is refused with a warning**, never run.
+
+**The first answer to a server with no cursor is history.** Its lines are shown, but a command in it does not run: it was typed before this server was listening.
+
+## A line the site would not take
+
+Lines go out one at a time and in order. When the site cannot be reached the line goes back to the front of the queue and is tried again. When the site refuses that one line (400, 413 or 422) it is dropped with a warning, because it would be refused every time and would hold up everything behind it.
 
 **The uid mapping is a seam, not a constant.** GameSpice Auth namespaces every identity by its provider (`backbone:clx8f2k0`, `local:admin`, a third-party platform's own prefix), so which namespace an admin file is keyed by depends on who authenticated them. `author_uid_prefix` covers the prefix case and `uid_for_author` replaces the whole mapping for a server running its own auth back-end.
 

@@ -14,7 +14,7 @@ extends "res://examples/chat_selftest_base.gd"
 ## [/codeblock]
 
 const SECTIONS := 19
-const CHECKS := 210
+const CHECKS := 213
 
 func _ready() -> void:
 	GSLog.set_level(GSLog.Level.ERROR)

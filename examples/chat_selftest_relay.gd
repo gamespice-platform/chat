@@ -163,8 +163,46 @@ func _test_relay_commands(
 	await get_tree().process_frame
 	_check(still.ok, "a site that will not take the list does not stop the chat")
 
+	await _test_relay_out_failures(relay, backbone)
+
 	relay.queue_free()
 	router.queue_free()
+
+
+func _test_relay_out_failures(relay: GSChatRelay, backbone: FakeBackbone) -> void:
+	# An unreachable site keeps the whole batch, in order, not only the line that failed.
+	backbone.posted.clear()
+	relay._sending = true
+	for body: String in ["one", "two", "three"]:
+		relay._enqueue({"body": body})
+	relay._sending = false
+	backbone.fail_post = true
+	relay._flush()
+	backbone.fail_post = false
+	backbone.refuse_body = "two"
+	relay._enqueue({"body": "four"})
+
+	var bodies := PackedStringArray()
+	for entry in backbone.posted:
+		bodies.append(str((entry["body"] as Dictionary).get("body", "")))
+	_check(bodies == PackedStringArray(["one", "three", "four"]),
+		"a failed batch is kept in order, and a refused line does not block it (%s)"
+			% ", ".join(bodies))
+	backbone.refuse_body = ""
+
+
+func _test_relay_history(relay: GSChatRelay, backbone: FakeBackbone,
+	ran: Array[Dictionary]
+) -> void:
+	# The first answer to a server with no cursor is the past.
+	backbone.outbound = [{
+		"id": "9", "author": "Boss", "authorId": "boss",
+		"body": "/fc_map dm_old", "muted": false,
+	}]
+	backbone.newest = ""
+	relay._poll()
+	await get_tree().process_frame
+	_check(ran.is_empty(), "a command from before this server was listening does not run")
 
 
 func _test_relay_in() -> void:
@@ -195,6 +233,8 @@ func _test_relay_in() -> void:
 
 	add_child(relay)
 	await get_tree().process_frame
+
+	await _test_relay_history(relay, backbone, ran)
 
 	# An ordinary line from the website.
 	backbone.outbound = [{
@@ -264,6 +304,13 @@ func _test_relay_in_commands(
 		# withhold from their map commands. A relay that shipped anything looser would
 		# overrule a policy each game made on purpose.
 		_check(int(ran[0]["source"]) == 3, "and at the configured trust level")
+
+	# No permission_fn is a refusal, not a yes.
+	var ask := relay.permission_fn
+	relay.permission_fn = Callable()
+	relay._deliver({"id": "12", "author": "Boss", "authorId": "boss", "body": "/fc_map dm_box"})
+	relay.permission_fn = ask
+	_check(ran.size() == 1, "and does not run when there is nobody to ask")
 
 	# With commands off, the same line is text and nothing else.
 	cfg.allow_commands = false
