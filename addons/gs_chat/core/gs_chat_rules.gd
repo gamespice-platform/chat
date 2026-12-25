@@ -94,6 +94,12 @@ extends GSConfig
 ## found the limit stopped being able to find it repeatedly.
 @export_range(0.0, 300.0, 1.0) var flood_penalty_sec: float = 0.0
 
+## Command lines a player may send per second, apart from chat. 0 is unlimited.
+@export_range(0.0, 100.0, 0.5) var command_rate_per_second: float = 5.0
+
+## Command lines a player may send at once before that rate applies.
+@export_range(1.0, 100.0, 1.0) var command_burst: float = 10.0
+
 @export_group("Repetition")
 
 ## Seconds within which an identical message from the same sender is refused.

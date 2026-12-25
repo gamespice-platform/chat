@@ -14,7 +14,7 @@ extends "res://examples/chat_selftest_base.gd"
 ## [/codeblock]
 
 const SECTIONS := 19
-const CHECKS := 213
+const CHECKS := 218
 
 func _ready() -> void:
 	GSLog.set_level(GSLog.Level.ERROR)
@@ -474,6 +474,25 @@ func _test_router_commands() -> void:
 
 	_check(router.is_command("!rtv"), "is_command answers before submitting")
 	_check(not router.is_command("rtv"), "and says no to an ordinary line")
+
+	router.forget(1)
+	seen.clear()
+	var hidden := router.submit(1, &"all", "/me !ban 3")
+	_check(seen.is_empty(), "a command behind /me is not run")
+	_check(hidden.ok and (hidden.value as GSChatMessage).text == "!ban 3", "it is said as text")
+	router.forget(1)
+	var nested := router.submit(1, &"all", "/me ".repeat(5000) + "x")
+	_check(not nested.ok, "repeating /me does not recurse: the rest is one line, too long to say")
+
+	router.forget(1)
+	seen.clear()
+	for i in 100:
+		router.submit(1, &"all", "!ping")
+	_check(seen.size() >= 10 and seen.size() < 20, "a flood of commands is rate limited")
+	seen.clear()
+	router.forget(1)
+	router.submit(1, &"all", "!echo " + "a".repeat(100000))
+	_check((seen[0]["args"][0] as String).length() < 3000, "a huge command line is cut")
 
 	router.queue_free()
 

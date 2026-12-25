@@ -95,11 +95,16 @@ signal command_entered(peer: int, command: String, args: PackedStringArray, raw:
 @export var mute_service: StringName = MUTE_SERVICE
 
 ## Recent lines, per channel and in total.
+## The least a client's line may be before it is cut, so long command arguments
+## survive a small [member GSChatRules.max_length].
+const MIN_RAW_LENGTH := 2048
+
 var history: GSChatHistory = null
 
 var _channels: Dictionary = {}
 var _order: Array[StringName] = []
 var _limiter: GSRateLimiter = null
+var _command_limiter: GSRateLimiter = null
 var _seq: int = 0
 var _silenced_until: Dictionary = {}
 var _recent_by_sender: Dictionary = {}
@@ -138,6 +143,7 @@ func start() -> GSResult:
 
 	history = GSChatHistory.new(rules.history_limit)
 	_limiter = GSRateLimiter.new(rules.rate_per_second(), rules.burst)
+	_command_limiter = GSRateLimiter.new(rules.command_rate_per_second, rules.command_burst)
 
 	if install_default_channels and _channels.is_empty():
 		add_channel(GSChatChannel.everyone())
@@ -257,7 +263,7 @@ func submit(
 			String(target)
 		)
 
-	var raw := text.strip_edges()
+	var raw := _bounded(text).strip_edges()
 	if raw == "":
 		return _refuse(peer, GSError.CODE_INVALID, "The message is empty.")
 
@@ -292,7 +298,7 @@ func whisper(
 		return _refuse(peer, GSError.CODE_INVALID, "You cannot whisper to yourself.")
 
 	var res := _deliver_player_line(
-		peer, chan, text.strip_edges(), GSChatMessage.Kind.WHISPER, target_peer
+		peer, chan, _bounded(text).strip_edges(), GSChatMessage.Kind.WHISPER, target_peer
 	)
 	return res
 
@@ -459,6 +465,14 @@ func backlog_for(peer: int) -> Array[Dictionary]:
 	return out
 
 
+## Cuts what a client sent before any pass walks it: the filter goes a character at a
+## time, so an unbounded line is an unbounded hitch on the server. The cap is far above
+## [member GSChatRules.max_length], so nothing the rules would keep is lost.
+func _bounded(text: String) -> String:
+	var cap := maxi(MIN_RAW_LENGTH, rules.max_length * 4)
+	return text if text.length() <= cap else text.substr(0, cap)
+
+
 # --- The path a player's line takes ----------------------------------------
 
 func _deliver_player_line(
@@ -532,7 +546,17 @@ func _handle_command(
 	if handle_me_command and command == "me":
 		if args.is_empty():
 			return _refuse(peer, GSError.CODE_INVALID, "Say what you are doing.")
-		return submit_action(peer, channel_id, " ".join(args))
+		# Delivered, not resubmitted: resubmitting ran a command hidden behind /me and
+		# recursed once per "/me" a client cared to repeat.
+		return _deliver_player_line(
+			peer, channel(channel_id), " ".join(args), GSChatMessage.Kind.ACTION
+		)
+
+	# Its own bucket, so a vote command does not spend the player's chat allowance.
+	if rules.command_rate_per_second > 0.0 and not _command_limiter.allow(peer):
+		return _refuse(
+			peer, GSError.CODE_RATE_LIMITED, "You are sending commands too fast."
+		)
 
 	_command_claimed = false
 	command_entered.emit(peer, command, args, raw)
@@ -708,6 +732,7 @@ func forget(peer: int) -> void:
 	_silenced_until.erase(peer)
 	if _limiter != null:
 		_limiter.reset(peer)
+		_command_limiter.reset(peer)
 
 
 func _next_seq() -> int:
